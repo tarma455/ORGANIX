@@ -1,0 +1,305 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Organics - Agenda Digital por Voz</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #eafaf3;
+    text-align: center;
+    color: #333;
+}
+
+header {
+    background: #0ca678;
+    color: white;
+    padding: 25px 15px;
+}
+
+header h1 {
+    margin: 0;
+    font-size: 32px;
+}
+
+.contenedor {
+    padding: 25px 15px;
+    max-width: 650px;
+    margin: auto;
+}
+
+button {
+    padding: 15px 22px;
+    border: none;
+    border-radius: 12px;
+    background: #0ca678;
+    color: white;
+    font-size: 17px;
+    cursor: pointer;
+    margin: 8px;
+}
+
+button:hover {
+    background: #087f5b;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.lista {
+    margin-top: 25px;
+    background: white;
+    padding: 20px;
+    border-radius: 15px;
+    box-shadow: 0 3px 10px #00000010;
+}
+
+.nota {
+    padding: 15px;
+    margin: 10px 0;
+    border-bottom: 1px solid #ddd;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.fecha {
+    color: #777;
+    font-size: 13px;
+    margin-top: 8px;
+}
+
+#estado {
+    margin-top: 15px;
+    color: #087f5b;
+}
+
+.vacio {
+    color: #888;
+}
+
+.eliminar {
+    background: #e03131;
+    font-size: 13px;
+    padding: 8px 12px;
+    margin-top: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>🗓 Organics</h1>
+    <p>Agenda Digital por Voz</p>
+</header>
+
+<div class="contenedor">
+
+    <button id="botonGrabar" onclick="grabar()">
+        🎤 Grabar Nota por Voz
+    </button>
+
+    <p id="estado">Listo para comenzar</p>
+
+    <div class="lista">
+        <h3>📝 Notas Guardadas</h3>
+        <div id="notas"></div>
+    </div>
+
+</div>
+
+<script>
+
+let notas = JSON.parse(
+    localStorage.getItem("organics") || "[]"
+);
+
+mostrar();
+
+function grabar() {
+
+    const SpeechRecognition =
+        window.SpeechRecognition ||
+        window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+        alert("Tu navegador no soporta reconocimiento de voz. Utiliza Google Chrome.");
+        return;
+    }
+
+    if (!window.isSecureContext) {
+        alert("El reconocimiento de voz requiere HTTPS o localhost.");
+        return;
+    }
+
+    const reconocimiento = new SpeechRecognition();
+
+    reconocimiento.lang = "es-MX";
+    reconocimiento.continuous = false;
+    reconocimiento.interimResults = false;
+
+    const boton = document.getElementById("botonGrabar");
+    const estado = document.getElementById("estado");
+
+    boton.disabled = true;
+    estado.textContent = "🎤 Escuchando...";
+
+    reconocimiento.onresult = function(event) {
+
+        const texto = event.results[0][0].transcript;
+
+        const ahora = new Date();
+
+        const nota = {
+            texto: texto,
+            fecha: ahora.toLocaleString("es-MX"),
+            recordatorio: ahora.getTime() + 60000,
+            recordado: false
+        };
+
+        notas.push(nota);
+
+        guardar();
+
+        decir("Nota guardada correctamente: " + texto);
+
+        estado.textContent = "✅ Nota guardada correctamente";
+
+        mostrar();
+    };
+
+    reconocimiento.onerror = function(event) {
+
+        estado.textContent = "Error: " + event.error;
+
+        if (event.error === "not-allowed") {
+            alert("Debes permitir el acceso al micrófono.");
+        }
+    };
+
+    reconocimiento.onend = function() {
+
+        boton.disabled = false;
+
+        if (estado.textContent === "🎤 Escuchando...") {
+            estado.textContent = "Listo para comenzar";
+        }
+    };
+
+    try {
+        reconocimiento.start();
+    } catch (error) {
+        estado.textContent = "No se pudo iniciar el micrófono.";
+        boton.disabled = false;
+    }
+}
+
+function decir(mensaje) {
+
+    if (!("speechSynthesis" in window)) {
+        return;
+    }
+
+    speechSynthesis.cancel();
+
+    const voz = new SpeechSynthesisUtterance(mensaje);
+
+    voz.lang = "es-MX";
+
+    speechSynthesis.speak(voz);
+}
+
+function guardar() {
+
+    localStorage.setItem(
+        "organics",
+        JSON.stringify(notas)
+    );
+}
+
+function mostrar() {
+
+    const area = document.getElementById("notas");
+
+    area.innerHTML = "";
+
+    if (notas.length === 0) {
+
+        area.innerHTML =
+            '<p class="vacio">Todavía no tienes notas guardadas.</p>';
+
+        return;
+    }
+
+    notas.forEach((nota, indice) => {
+
+        const elemento = document.createElement("div");
+
+        elemento.className = "nota";
+
+        const texto = document.createElement("div");
+        texto.textContent = "📝 " + nota.texto;
+
+        const fecha = document.createElement("div");
+        fecha.className = "fecha";
+        fecha.textContent = "📅 " + nota.fecha;
+
+        const eliminar = document.createElement("button");
+        eliminar.className = "eliminar";
+        eliminar.textContent = "Eliminar";
+
+        eliminar.onclick = function() {
+            notas.splice(indice, 1);
+            guardar();
+            mostrar();
+        };
+
+        elemento.appendChild(texto);
+        elemento.appendChild(fecha);
+        elemento.appendChild(eliminar);
+
+        area.appendChild(elemento);
+
+    });
+}
+
+// Revisar recordatorios pendientes cada segundo
+
+setInterval(() => {
+
+    const ahora = Date.now();
+
+    notas.forEach(nota => {
+
+        if (
+            nota.recordatorio &&
+            !nota.recordado &&
+            ahora >= nota.recordatorio
+        ) {
+
+            decir("Organics te recuerda: " + nota.texto);
+
+            nota.recordado = true;
+
+            guardar();
+        }
+
+    });
+
+}, 1000);
+
+</script>
+
+</body>
+</html>
